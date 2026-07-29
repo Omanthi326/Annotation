@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<title>Muscle Annotator</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%; overflow: hidden;
+  background: #0C0C10; color: #E2E2EA;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent; user-select: none;
+  touch-action: none;
+}
+#app { display: flex; flex-direction: column; height: 100dvh; }
+
+/* ── Top bar ── */
+#topbar {
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  padding: 8px 14px; min-height: 54px;
+  background: #13131A; border-bottom: 1px solid #252530;
+}
+#counter { font-size: 12px; color: #5A5A72; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#ptsBadge {
+  font-size: 11px; font-weight: 700; color: #00BE8C;
+  background: #0E2A22; border: 1px solid #00BE8C;
+  padding: 2px 9px; border-radius: 20px; white-space: nowrap;
+  display: none;
+}
+#filename { font-size: 12px; color: #8888A0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.topright { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.lbl { font-size: 10px; color: #5A5A72; letter-spacing: .06em; text-transform: uppercase; }
+
+#brushRow { display: flex; align-items: center; gap: 8px; }
+#brushSlider { width: 72px; accent-color: #00BE8C; cursor: pointer; }
+#brushBall {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: #1C1C26; border: 1px solid #2E2E3A;
+  display: flex; align-items: center; justify-content: center;
+}
+#brushDot { background: #00BE8C; border-radius: 50%; transition: width .1s, height .1s; }
+.tog { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.tog input { accent-color: #00BE8C; width: 15px; height: 15px; cursor: pointer; }
+
+/* Resolution info chip */
+#resChip {
+  font-size: 10px; color: #5A5A72; font-variant-numeric: tabular-nums;
+  white-space: nowrap; display: none;
+}
+
+/* ── Canvas area ── */
+#canvasWrap {
+  flex: 1; position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: #0C0C10; touch-action: none;
+}
+#imgCanvas, #drawCanvas, #previewCanvas {
+  position: absolute; image-rendering: crisp-edges;
+  touch-action: none;
+}
+#previewCanvas { cursor: crosshair; touch-action: none; }
+
+/* Snap indicator overlay */
+#snapLabel {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+  background: #FF4444; color: #fff;
+  padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 700;
+  pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 10;
+}
+#snapLabel.show { opacity: 1; }
+
+/* ── Start screen ── */
+#startScreen {
+  position: absolute; inset: 0; z-index: 20;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: #0C0C10;
+}
+.start-icon {
+  width: 64px; height: 64px; border-radius: 18px;
+  background: #1C1C26; border: 1px solid #2E2E3A;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; color: #8888A0;
+}
+.start-title { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.start-sub {
+  font-size: 13px; color: #5A5A72; text-align: center;
+  max-width: 270px; line-height: 1.5;
+}
+#fileBtn {
+  padding: 13px 28px; background: #00BE8C; color: #061410;
+  border: none; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+#fileBtn:active { background: #009E76; }
+.start-hint { font-size: 11px; color: #3A3A52; letter-spacing: .03em; }
+
+/* ── Bottom bar ── */
+#bottombar {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 8px 12px; min-height: 62px;
+  background: #13131A; border-top: 1px solid #252530;
+}
+.btn {
+  height: 46px; padding: 0 14px; border-radius: 10px; border: none;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  white-space: nowrap; transition: background .1s, transform .07s;
+}
+.btn:active { transform: scale(.94); }
+.btn-nav { background: #1E1E28; color: #8888A0; min-width: 46px; font-size: 18px; }
+.btn-tool { background: #1E1E28; color: #8888A0; border: 1.5px solid #2E2E3A; }
+.btn-tool.active { background: #0E2A22; color: #00BE8C; border-color: #00BE8C; }
+.btn-fill {
+  background: #00BE8C; color: #061410; font-weight: 700;
+  display: none;  /* shown only while polygon in progress */
+}
+.btn-undo { background: #1E1E28; color: #7878A0; }
+.btn-clear { background: #1E1E28; color: #FF6B4A; }
+.btn-save { background: #00BE8C; color: #061410; min-width: 110px; font-size: 14px; font-weight: 700; margin-left: auto; }
+.btn-save:active { background: #009E76; }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+  background: #00BE8C; color: #061410; padding: 9px 20px;
+  border-radius: 10px; font-weight: 700; font-size: 13px;
+  pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 100;
+}
+#toast.show { opacity: 1; }
+.hint { display: none; }
+@media (pointer: fine) { .hint { display: inline; font-size: 10px; color: #3A3A52; margin-left: 3px; } }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Top bar -->
+  <div id="topbar">
+    <span id="counter">— / —</span>
+    <span id="ptsBadge">0 pts</span>
+    <span id="filename">No images loaded</span>
+    <div class="topright">
+      <span id="resChip"></span>
+      <div id="brushRow" style="display:none">
+        <span class="lbl">Size</span>
+        <input type="range" id="brushSlider" min="4" max="80" value="20" oninput="updateBrush(this.value)">
+        <div id="brushBall"><div id="brushDot" style="width:8px;height:8px"></div></div>
+      </div>
+      <label class="tog">
+        <input type="checkbox" id="overlayToggle" checked onchange="toggleOverlay(this.checked)">
+        <span class="lbl">Mask</span>
+      </label>
+      <label class="tog">
+        <input type="checkbox" id="autoAdvance">
+        <span class="lbl">Auto-next</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Canvas area -->
+  <div id="canvasWrap">
+    <div id="startScreen">
+      <div class="start-icon">+</div>
+      <div class="start-title">Muscle Annotator</div>
+      <div class="start-sub">
+        Click / tap to place polygon vertices around the muscle.
+        Tap the first point (red) or press Fill to close and create the mask.
+      </div>
+      <label>
+        <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="loadImages(this)">
+        <div id="fileBtn">Load Images</div>
+      </label>
+      <span class="start-hint">JPG · PNG · Mask saved at original resolution</span>
+    </div>
+    <div id="snapLabel">Snap to close</div>
+    <!-- Three canvas layers: image / committed mask / polygon preview -->
+    <canvas id="imgCanvas"></canvas>
+    <canvas id="drawCanvas"></canvas>
+    <canvas id="previewCanvas" style="touch-action:none;"></canvas>
+  </div>
+
+  <!-- Bottom bar -->
+  <div id="bottombar">
+    <button class="btn btn-nav" onclick="navigate(-1)">‹</button>
+    <button class="btn btn-tool active" id="btnPoly" onclick="setMode('poly')">
+      Polygon<span class="hint">P</span>
+    </button>
+    <button class="btn btn-tool" id="btnBrush" onclick="setMode('brush')">
+      Brush<span class="hint">B</span>
+    </button>
+    <button class="btn btn-tool" id="btnErase" onclick="setMode('erase')">
+      Erase<span class="hint">E</span>
+    </button>
+    <button class="btn btn-fill" id="btnFill" onclick="commitPolygon()">
+      Fill ↵
+    </button>
+    <button class="btn btn-undo" onclick="undo()">
+      Undo<span class="hint">Z</span>
+    </button>
+    <button class="btn btn-clear" onclick="clearMask()">
+      Clear<span class="hint">C</span>
+    </button>
+    <button class="btn btn-save" onclick="saveMask()" style="margin-left:auto">
+      ↓ Save Mask<span class="hint">S</span>
+    </button>
+    <button class="btn btn-nav" onclick="navigate(1)">›</button>
+  </div>
+
+</div>
+<div id="toast">Mask saved</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let images        = [];
+let idx           = 0;
+let mode          = 'poly';
+let brushSize     = 20;
+let brushDrawing  = false;
+let lastX = 0, lastY = 0;
+let natW  = 0, natH  = 0;
+let overlayVisible = true;
+
+// Polygon state
+let polyPts  = [];      // [{x,y}] in canvas coordinates
+let mousePos = null;    // current cursor position in canvas coordinates
+let nearFirst = false;  // whether cursor is snapping to first point
+
+const SNAP_PX = 18;    // screen pixels — snap distance to close polygon
+
+const undoStack  = [];
+const MAX_UNDO   = 12;
+
+// Canvas references
+const imgCanvas     = document.getElementById('imgCanvas');
+const drawCanvas    = document.getElementById('drawCanvas');
+const previewCanvas = document.getElementById('previewCanvas');
+const iCtx = imgCanvas.getContext('2d');
+const dCtx = drawCanvas.getContext('2d');
+const pCtx = previewCanvas.getContext('2d');
+const wrap         = document.getElementById('canvasWrap');
+const startEl      = document.getElementById('startScreen');
+const ptsBadge     = document.getElementById('ptsBadge');
+const snapLabel    = document.getElementById('snapLabel');
+const btnFill      = document.getElementById('btnFill');
+
+// ── Image loading ─────────────────────────────────────────────────────────────
+function loadImages(input) {
+  const files = Array.from(input.files)
+    .filter(f => f.type.startsWith('image/'))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (!files.length) return;
+  images = files;
+  idx    = 0;
+  undoStack.length = 0;
+  startEl.style.display = 'none';
+  showImage(0);
+}
+
+function showImage(i) {
+  cancelPolygon();
+  const file = images[i];
+  const url  = URL.createObjectURL(file);
+  const img  = new Image();
+  img.onload = () => {
+    natW = img.naturalWidth;
+    natH = img.naturalHeight;
+    [imgCanvas, drawCanvas, previewCanvas].forEach(c => {
+      c.width  = natW;
+      c.height = natH;
+    });
+    fitCanvases();
+    iCtx.drawImage(img, 0, 0);
+    dCtx.clearRect(0, 0, natW, natH);
+    pCtx.clearRect(0, 0, natW, natH);
+    URL.revokeObjectURL(url);
+    document.getElementById('filename').textContent = file.name;
+    document.getElementById('counter').textContent  = `${i + 1} / ${images.length}`;
+    const chip = document.getElementById('resChip');
+    chip.textContent = `${natW} × ${natH} px`;
+    chip.style.display = 'inline';
+    undoStack.length = 0;
+  };
+  img.src = url;
+}
+
+function fitCanvases() {
+  const pad  = 12;
+  const maxW = wrap.clientWidth  - pad;
+  const maxH = wrap.clientHeight - pad;
+  const s    = Math.min(maxW / natW, maxH / natH, 1);
+  const w    = Math.floor(natW * s);
+  const h    = Math.floor(natH * s);
+  [imgCanvas, drawCanvas, previewCanvas].forEach(c => {
+    c.style.width  = w + 'px';
+    c.style.height = h + 'px';
+  });
+  drawCanvas.style.opacity = overlayVisible ? '0.50' : '0';
+}
+window.addEventListener('resize', fitCanvases);
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+function navigate(dir) {
+  const n = idx + dir;
+  if (n < 0 || n >= images.length || !images.length) return;
+  idx = n;
+  showImage(idx);
+}
+
+// ── Coordinate helpers ────────────────────────────────────────────────────────
+// Convert pointer event screen coords → canvas pixel coords
+function pos(e) {
+  const r = previewCanvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (natW / r.width),
+    y: (e.clientY - r.top)  * (natH / r.height),
+  };
+}
+
+// Check if a canvas point is within SNAP_PX screen pixels of the first polygon point
+function checkSnap(canvasX, canvasY) {
+  if (polyPts.length < 3) return false;
+  const r     = previewCanvas.getBoundingClientRect();
+  const scale = r.width / natW;   // screen pixels per canvas pixel
+  const dx    = (canvasX - polyPts[0].x) * scale;
+  const dy    = (canvasY - polyPts[0].y) * scale;
+  return Math.sqrt(dx * dx + dy * dy) < SNAP_PX;
+}
+
+// ── Pointer events ────────────────────────────────────────────────────────────
+previewCanvas.addEventListener('pointerdown', e => {
+  if (!images.length) return;
+  e.preventDefault();
+  previewCanvas.setPointerCapture(e.pointerId);
+
+  if (mode === 'poly') {
+    const p = pos(e);
+    if (polyPts.length >= 3 && checkSnap(p.x, p.y)) {
+      // Snap-click closes the polygon
+      commitPolygon();
+    } else {
+      if (polyPts.length === 0) saveUndo();   // save state before starting
+      polyPts.push(p);
+      mousePos = p;
+      updatePolyUI();
+      renderPolygonPreview();
+    }
+  } else {
+    // Brush / Erase
+    brushDrawing = true;
+    saveUndo();
+    const p = pos(e);
+    lastX = p.x; lastY = p.y;
+    brushPaint(p.x, p.y, p.x, p.y);
+  }
+});
+
+previewCanvas.addEventListener('pointermove', e => {
+  e.preventDefault();
+  const p = pos(e);
+
+  if (mode === 'poly') {
+    mousePos = p;
+    const snap = checkSnap(p.x, p.y);
+    if (snap !== nearFirst) {
+      nearFirst = snap;
+      snapLabel.classList.toggle('show', snap);
+    }
+    if (polyPts.length > 0) renderPolygonPreview();
+  } else if (brushDrawing) {
+    brushPaint(lastX, lastY, p.x, p.y);
+    lastX = p.x; lastY = p.y;
+  }
+});
+
+['pointerup', 'pointercancel'].forEach(ev =>
+  previewCanvas.addEventListener(ev, e => {
+    e.preventDefault();
+    brushDrawing = false;
+  })
+);
+
+// Double-click / double-tap closes the polygon
+previewCanvas.addEventListener('dblclick', e => {
+  if (mode === 'poly' && polyPts.length >= 3) {
+    e.preventDefault();
+    commitPolygon();
+  }
+});
+
+// ── Polygon helpers ───────────────────────────────────────────────────────────
+function renderPolygonPreview() {
+  pCtx.clearRect(0, 0, natW, natH);
+  if (polyPts.length === 0) return;
+
+  const lw   = Math.max(1.5, natW / 400);   // line width in canvas pixels
+  const dotR = Math.max(4,   natW / 160);   // vertex dot radius
+  const fstR = Math.max(6,   natW / 110);   // first point radius (larger)
+
+  // Semi-transparent fill preview
+  if (polyPts.length >= 2) {
+    pCtx.save();
+    pCtx.fillStyle = 'rgba(255,255,255,0.14)';
+    pCtx.beginPath();
+    pCtx.moveTo(polyPts[0].x, polyPts[0].y);
+    for (const p of polyPts) pCtx.lineTo(p.x, p.y);
+    if (mousePos) pCtx.lineTo(mousePos.x, mousePos.y);
+    pCtx.closePath();
+    pCtx.fill();
+    pCtx.restore();
+  }
+
+  // Edges between placed points
+  if (polyPts.length >= 2) {
+    pCtx.save();
+    pCtx.strokeStyle = '#00BE8C';
+    pCtx.lineWidth   = lw;
+    pCtx.lineCap     = 'round'; pCtx.lineJoin = 'round';
+    pCtx.setLineDash([]);
+    pCtx.beginPath();
+    pCtx.moveTo(polyPts[0].x, polyPts[0].y);
+    for (let i = 1; i < polyPts.length; i++) pCtx.lineTo(polyPts[i].x, polyPts[i].y);
+    pCtx.stroke();
+    pCtx.restore();
+  }
+
+  // Rubber-band: last placed point → cursor
+  if (mousePos && polyPts.length >= 1) {
+    const last = polyPts[polyPts.length - 1];
+    pCtx.save();
+    pCtx.strokeStyle = nearFirst ? 'rgba(255,68,68,.7)' : 'rgba(0,190,140,.55)';
+    pCtx.lineWidth   = lw;
+    pCtx.setLineDash([lw * 4, lw * 3]);
+    pCtx.beginPath();
+    pCtx.moveTo(last.x, last.y);
+    pCtx.lineTo(nearFirst ? polyPts[0].x : mousePos.x,
+                nearFirst ? polyPts[0].y : mousePos.y);
+    pCtx.stroke();
+    pCtx.restore();
+  }
+
+  // Vertex dots
+  pCtx.save();
+  for (let i = 0; i < polyPts.length; i++) {
+    const isFirst = i === 0;
+    const r = isFirst ? fstR : dotR;
+    pCtx.fillStyle   = isFirst ? '#FF4444' : '#00BE8C';
+    pCtx.strokeStyle = '#0C0C10';
+    pCtx.lineWidth   = lw;
+    pCtx.setLineDash([]);
+    pCtx.beginPath();
+    pCtx.arc(polyPts[i].x, polyPts[i].y, r, 0, Math.PI * 2);
+    pCtx.fill(); pCtx.stroke();
+
+    // Snap ring on first point when cursor is close
+    if (isFirst && nearFirst) {
+      pCtx.strokeStyle = 'rgba(255,68,68,.75)';
+      pCtx.lineWidth   = lw * 1.5;
+      pCtx.setLineDash([lw * 2, lw * 2]);
+      pCtx.beginPath();
+      pCtx.arc(polyPts[0].x, polyPts[0].y, fstR * 2.2, 0, Math.PI * 2);
+      pCtx.stroke();
+      pCtx.setLineDash([]);
+    }
+  }
+  pCtx.restore();
+}
+
+function commitPolygon() {
+  if (polyPts.length < 3) { cancelPolygon(); return; }
+  // Draw filled polygon onto the committed mask canvas at native resolution
+  dCtx.save();
+  dCtx.globalCompositeOperation = 'source-over';
+  dCtx.fillStyle = 'white';
+  dCtx.beginPath();
+  dCtx.moveTo(polyPts[0].x, polyPts[0].y);
+  for (const p of polyPts) dCtx.lineTo(p.x, p.y);
+  dCtx.closePath();
+  dCtx.fill();
+  dCtx.restore();
+  cancelPolygon();
+}
+
+function cancelPolygon() {
+  polyPts  = [];
+  mousePos = null;
+  nearFirst = false;
+  snapLabel.classList.remove('show');
+  pCtx.clearRect(0, 0, natW, natH);
+  updatePolyUI();
+}
+
+function updatePolyUI() {
+  const n = polyPts.length;
+  if (n > 0) {
+    ptsBadge.textContent = `${n} pt${n > 1 ? 's' : ''}`;
+    ptsBadge.style.display = 'inline';
+    btnFill.style.display = 'flex';
+  } else {
+    ptsBadge.style.display = 'none';
+    btnFill.style.display  = 'none';
+  }
+}
+
+// ── Brush / Erase ─────────────────────────────────────────────────────────────
+function brushPaint(x0, y0, x1, y1) {
+  dCtx.save();
+  dCtx.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over';
+  dCtx.strokeStyle = 'white';
+  dCtx.lineWidth   = brushSize;
+  dCtx.lineCap     = 'round'; dCtx.lineJoin = 'round';
+  dCtx.beginPath();
+  dCtx.moveTo(x0, y0); dCtx.lineTo(x1, y1);
+  dCtx.stroke();
+  dCtx.restore();
+}
+
+// ── Undo ──────────────────────────────────────────────────────────────────────
+function saveUndo() {
+  if (!natW || !natH) return;
+  if (undoStack.length >= MAX_UNDO) undoStack.shift();
+  undoStack.push(dCtx.getImageData(0, 0, natW, natH));
+}
+
+function undo() {
+  // Also cancel any in-progress polygon
+  if (polyPts.length > 0) { cancelPolygon(); return; }
+  if (!undoStack.length) return;
+  dCtx.putImageData(undoStack.pop(), 0, 0);
+}
+
+// ── Save mask at original image resolution ────────────────────────────────────
+// Output: black background (0,0,0), white = muscle region (255,255,255)
+// Canvas size = natW × natH = exact original image resolution
+function saveMask() {
+  if (!images.length) return;
+  if (polyPts.length >= 3) commitPolygon(); // auto-commit open polygon on save
+  const mc  = document.createElement('canvas');
+  mc.width  = natW;   // same as original image
+  mc.height = natH;   // same as original image
+  const mx  = mc.getContext('2d');
+  mx.fillStyle = 'black';
+  mx.fillRect(0, 0, natW, natH);
+  mx.drawImage(drawCanvas, 0, 0);   // drawCanvas is at natW × natH
+  mc.toBlob(blob => {
+    const stem = images[idx].name.replace(/\.[^/.]+$/, '');
+    const a    = document.createElement('a');
+    a.download = stem + '_mask.png';
+    a.href     = URL.createObjectURL(blob);
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast(`Saved ${natW}×${natH}`);
+    if (document.getElementById('autoAdvance').checked) {
+      setTimeout(() => navigate(1), 350);
+    }
+  }, 'image/png');
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+function setMode(m) {
+  if (m !== 'poly' && polyPts.length > 0) cancelPolygon();
+  mode = m;
+  document.getElementById('btnPoly').classList.toggle('active',  m === 'poly');
+  document.getElementById('btnBrush').classList.toggle('active', m === 'brush');
+  document.getElementById('btnErase').classList.toggle('active', m === 'erase');
+  document.getElementById('brushRow').style.display = (m === 'brush' || m === 'erase') ? 'flex' : 'none';
+  previewCanvas.style.cursor = m === 'poly' ? 'crosshair' : 'cell';
+}
+
+function clearMask() {
+  cancelPolygon();
+  saveUndo();
+  dCtx.clearRect(0, 0, natW, natH);
+}
+
+function updateBrush(v) {
+  brushSize = parseInt(v);
+  const s = Math.max(4, Math.min(22, brushSize * 0.32));
+  const dot = document.getElementById('brushDot');
+  dot.style.width = dot.style.height = s + 'px';
+}
+
+function toggleOverlay(show) {
+  overlayVisible = show;
+  drawCanvas.style.opacity = show ? '0.50' : '0';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg || 'Mask saved';
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+// ── Keyboard shortcuts ────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'p')          setMode('poly');
+  if (k === 'b')          setMode('brush');
+  if (k === 'e')          setMode('erase');
+  if (k === 'c')          clearMask();
+  if (k === 's')          saveMask();
+  if (k === 'z')          undo();
+  if (k === 'escape')     cancelPolygon();
+  if (k === 'enter' || k === ' ') { if (polyPts.length >= 3) commitPolygon(); }
+  if (k === 'backspace' || k === 'delete') {
+    if (polyPts.length > 0) {
+      polyPts.pop();
+      if (polyPts.length === 0) cancelPolygon();
+      else { updatePolyUI(); renderPolygonPreview(); }
+    }
+  }
+  if (k === 'arrowleft'  || k === 'a') navigate(-1);
+  if (k === 'arrowright' || k === 'f') navigate(1);
+});
+
+updateBrush(20);
+</script>
+</body>
+</html>
